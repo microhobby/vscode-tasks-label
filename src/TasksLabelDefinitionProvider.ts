@@ -3,6 +3,7 @@ import * as fs from 'fs';
 import * as Path from 'path';
 import * as JSONC from 'jsonc-parser';
 import { getLocation, type JSONScanner } from 'jsonc-parser';
+import { parseTaskLabels } from './taskLabels';
 
 interface Task {
 	label: string;
@@ -306,21 +307,7 @@ export class TasksLabelDefinitionProvider implements
 			for (const file of fileList) {
 				try {
 					const text = fs.readFileSync(file, 'utf8');
-					const lines = text.split(/\r?\n/g);
-
-					let lineNum = 0;
-					// for each file get the label name and store it
-					for (const line of lines) {
-						const match = line.match(/"label":\s*"(.*)"/);
-						if (match) {
-							labels.push({
-								label: match[1],
-								line: lineNum
-							});
-						}
-
-						lineNum++;
-					}
+					labels.push(...parseTaskLabels(text));
 				} catch (ex: unknown) {
 					console.log(ex);
 				}
@@ -589,31 +576,19 @@ export class TasksLabelDefinitionProvider implements
 			}
 		}
 
-		// for each file content
-		for (const fileContent of files) {
-			const lines = fileContent.content.split(/\r?\n/g);
-			const lPath = fileContent.path;
-
-			for (let index = 0; index < lines.length; index++) {
-				const line = lines[index];
-				const match = line.match(/"label":\s*"(.*)"/);
-				if (match) {
-					const task: Task = {
-						label: match[1],
-						line: index
-					};
-
-					if (task.label === quoted.value) {
-						return [{
-							targetUri: vscode.Uri.file(lPath),
-							targetRange: new vscode.Range(
-								task.line, 0,
-								task.line, 0
-							),
-							originSelectionRange: quoted.range
-						}];
-					}
-				}
+		for (const file of files) {
+			const task = parseTaskLabels(file.content).find(
+				def => def.label === quoted.value
+			);
+			if (task) {
+				return [{
+					targetUri: vscode.Uri.file(file.path),
+					targetRange: new vscode.Range(
+						task.line, task.character,
+						task.line, task.character + task.length
+					),
+					originSelectionRange: quoted.range
+				}];
 			}
 		}
 
